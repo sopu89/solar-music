@@ -1,6 +1,6 @@
 import pkg from "./dist/index.js";
 
-const { ZingMp3 } = pkg;
+
 
 export default {
   async fetch(request, env) {
@@ -30,7 +30,15 @@ export default {
     }
 
     try {
-      switch (url.pathname) {
+    const ZingMp3 = Object.assign(
+        Object.create(Object.getPrototypeOf(pkg.ZingMp3)),
+        pkg.ZingMp3,
+        {
+            CTIME: String(Math.floor(Date.now() / 1000))
+        }
+    );
+
+    switch (url.pathname) {
         case "/api/search":
           if (!q) return Response.json({ error: "Thiếu q" }, { status: 400 });
           return Response.json(await ZingMp3.search(q));
