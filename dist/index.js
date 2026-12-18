@@ -4,7 +4,6 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ZingMp3 = void 0;
-const axios_1 = __importDefault(require("axios"));
 const crypto_1 = __importDefault(require("crypto"));
 class ZingMp3Api {
     constructor(VERSION, URL, SECRET_KEY, API_KEY, CTIME) {
@@ -40,52 +39,56 @@ class ZingMp3Api {
         return this.getHmac512(path +
             this.getHash256(`count=${count}ctime=${this.CTIME}id=${id}page=${page}type=${type}version=${this.VERSION}`), this.SECRET_KEY);
     }
-    getCookie() {
-        return new Promise((resolve, rejects) => {
-            axios_1.default.get(`${this.URL}`)
-                .then((res) => {
-                // TODO: Skip Error Object is possibly 'undefined'
-                if (res.headers["set-cookie"]) {
-                    res.headers["set-cookie"].map((element, index) => {
-                        if (index == 1) {
-                            resolve(element); // return cookie
-                        }
-                    });
-                }
-            })
-                .catch((err) => {
-                rejects(err); // return error value if any
-            });
-        });
+async getCookie() {
+    const res = await fetch(this.URL, {
+        signal: AbortSignal.timeout(10000)
+    });
+
+    if (!res.ok) {
+        throw new Error("Nguồn nhạc HTTP " + res.status);
     }
-    requestZingMp3(path, qs) {
-        return new Promise((resolve, rejects) => {
-            // Config axios request default URL "https://zingmp3.vn"
-            const client = axios_1.default.create({
-                baseURL: `${this.URL}`,
-            });
-            client.interceptors.response.use((res) => res.data); // setting axios response data
-            this.getCookie()
-                .then((cookie) => {
-                // request
-                client.get(path, {
-                    headers: {
-                        Cookie: `${cookie}`,
-                    },
-                    params: Object.assign(Object.assign({}, qs), { ctime: this.CTIME, version: this.VERSION, apiKey: this.API_KEY })
-                })
-                    .then((res) => {
-                    resolve(res);
-                })
-                    .catch((err) => {
-                    rejects(err);
-                });
-            })
-                .catch((err) => {
-                console.log(err);
-            });
-        });
+
+    const cookies = res.headers.getAll("Set-Cookie");
+
+    if (res.body) {
+        await res.body.cancel();
     }
+
+    if (!cookies[1]) {
+        throw new Error("Nguồn nhạc không cấp cookie cần thiết");
+    }
+
+    return cookies[1].split(";")[0];
+}
+    async requestZingMp3(path, qs) {
+    const cookie = await this.getCookie();
+
+    const url = new URL(path, this.URL);
+
+    const params = {
+        ...qs,
+        ctime: this.CTIME,
+        version: this.VERSION,
+        apiKey: this.API_KEY
+    };
+
+    for (const [key, value] of Object.entries(params)) {
+        url.searchParams.set(key, String(value));
+    }
+
+    const res = await fetch(url.toString(), {
+        headers: {
+            Cookie: cookie
+        },
+        signal: AbortSignal.timeout(10000)
+    });
+
+    if (!res.ok) {
+        throw new Error("Zing MP3 HTTP " + res.status);
+    }
+
+    return await res.json();
+}
     // getSong
     getSong(songId) {
         return new Promise((resolve, rejects) => {
